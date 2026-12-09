@@ -1,0 +1,6 @@
+{
+  "name": "Loki & Manar: Everyday Chaos",
+  "description": "A two-player local co-op 3D physics comedy adventure where Loki and Manar tackle ordinary household tasks that escalate into everyday chaos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
