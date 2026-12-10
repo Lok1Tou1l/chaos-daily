@@ -3,10 +3,12 @@ import type { DeviceAssignment, InputDeviceType, PlayerId, PlayerInput } from '.
 import { GamepadInput } from './GamepadInput';
 import { KEYBOARD_ARROWS_MAPPING, KEYBOARD_WASD_MAPPING } from './InputMapping';
 import { KeyboardInput } from './KeyboardInput';
+import { PhoneInput } from './PhoneInput';
 
 export class InputManager {
   readonly keyboard = new KeyboardInput();
   readonly gamepad = new GamepadInput();
+  readonly phone = new PhoneInput();
 
   private assignment: DeviceAssignment = {
     loki: 'keyboard_wasd',
@@ -38,7 +40,6 @@ export class InputManager {
     const connected = this.gamepad.getConnectedIndices();
     const disconnectedIndex = e.type === 'gamepaddisconnected' ? e.gamepad.index : undefined;
 
-    // If Manar wasn't explicitly set to gamepad yet and gamepad 0 just connected while on join screen, keep info updated
     this.lastConnectedPads = connected;
     this.bus.emit('gamepad:changed', {
       connectedIndices: connected,
@@ -48,7 +49,6 @@ export class InputManager {
 
   getConnectedGamepads(): number[] {
     const pads = this.gamepad.getConnectedIndices();
-    // Detect silent disconnects during polling too
     if (pads.length !== this.lastConnectedPads.length) {
       const missing = this.lastConnectedPads.find((idx) => !pads.includes(idx));
       this.lastConnectedPads = pads;
@@ -66,8 +66,8 @@ export class InputManager {
 
   setDevice(playerId: PlayerId, device: InputDeviceType): void {
     const other: PlayerId = playerId === 'loki' ? 'manar' : 'loki';
-    // Never let both players control the same device!
-    if (this.assignment[other] === device) {
+    // Each character has their own Phone slot, whereas keyboard/gamepad physical devices cannot be shared
+    if (device !== 'phone' && this.assignment[other] === device) {
       this.assignment[other] = this.assignment[playerId];
     }
     this.assignment[playerId] = device;
@@ -77,6 +77,7 @@ export class InputManager {
     const dev = this.assignment[playerId];
     if (dev === 'gamepad_0') return !this.gamepad.getConnectedIndices().includes(0);
     if (dev === 'gamepad_1') return !this.gamepad.getConnectedIndices().includes(1);
+    if (dev === 'phone') return !this.phone.isConnected(playerId);
     return false;
   }
 
@@ -87,6 +88,9 @@ export class InputManager {
     }
     if (dev === 'keyboard_arrows') {
       return this.keyboard.readInput(KEYBOARD_ARROWS_MAPPING, this.keyEdgeState[playerId]);
+    }
+    if (dev === 'phone') {
+      return this.phone.readInput(playerId);
     }
     if (dev === 'gamepad_0') {
       return this.gamepad.readInput(0);

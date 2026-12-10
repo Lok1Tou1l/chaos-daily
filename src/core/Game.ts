@@ -6,6 +6,7 @@ import { ParticleSystem } from '../gameplay/ParticleSystem';
 import { getActionKeyHints } from '../input/InputMapping';
 import { InputManager } from '../input/InputManager';
 import { InteractionSystem } from '../interaction/InteractionSystem';
+import { RoomHostClient } from '../network/RoomHostClient';
 import { CarrySystem } from '../physics/CarrySystem';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { preloadCharacterModels } from '../players/CharacterFactory';
@@ -43,6 +44,7 @@ export class Game {
   readonly playerController: PlayerController;
   readonly particles: ParticleSystem;
   readonly debugOverlay: DebugOverlay;
+  private roomClient: RoomHostClient;
   episode: GameEpisode;
 
   readonly loki: Player;
@@ -62,6 +64,8 @@ export class Game {
   private activeDialogue: DialogueLine | null = null;
   private dialogueTimer = 0;
   private disconnectedWarning: string | null = null;
+  private roomCode: string | null = null;
+  private phoneConnected: Record<PlayerId, boolean> = { loki: false, manar: false };
   private latestObjectives: ObjectiveItem[] = [];
   private contextPromptLoki: string | null = null;
   private contextPromptManar: string | null = null;
@@ -132,6 +136,56 @@ export class Game {
     }
 
     this.wireEvents();
+    this.roomClient = new RoomHostClient({
+      onRoomCreated: (code) => {
+        this.roomCode = code;
+        this.emitHudSnapshot();
+      },
+      onPhonesChanged: (connected) => {
+        const prevLoki = this.phoneConnected.loki;
+        const prevManar = this.phoneConnected.manar;
+        this.phoneConnected = { ...connected };
+        this.inputMgr.phone.setConnected('loki', connected.loki);
+        this.inputMgr.phone.setConnected('manar', connected.manar);
+
+        if (connected.loki && !prevLoki) {
+          this.inputMgr.setDevice('loki', 'phone');
+          this.disconnectedWarning = null;
+          this.bus.emit('audio:sfx', { name: 'coop', volume: 0.75 });
+        }
+        if (connected.manar && !prevManar) {
+          this.inputMgr.setDevice('manar', 'phone');
+          this.disconnectedWarning = null;
+          this.bus.emit('audio:sfx', { name: 'coop', volume: 0.75 });
+        }
+
+        const assign = this.inputMgr.getAssignment();
+        if (
+          (!connected.loki && prevLoki && assign.loki === 'phone') ||
+          (!connected.manar && prevManar && assign.manar === 'phone')
+        ) {
+          const who = !connected.loki && prevLoki && assign.loki === 'phone' ? 'Loki' : 'Manar';
+          this.disconnectedWarning = `${who}'s phone disconnected — re-scan the QR code or switch to Keyboard/Gamepad.`;
+          if (this.phase === 'playing') {
+            this.setPhase('paused');
+          }
+        }
+        this.emitHudSnapshot();
+      },
+      onPhoneInput: (playerId, input) => {
+        this.inputMgr.phone.applyRemoteInput(playerId, input);
+      },
+      onPhoneCommand: (_playerId, command) => {
+        if (command === 'start' && (this.phase === 'title' || this.phase === 'join')) {
+          this.startEpisode();
+        } else if (command === 'pause' && this.phase === 'playing') {
+          this.setPhase('paused');
+        } else if (command === 'resume' && this.phase === 'paused') {
+          this.setPhase('playing');
+        }
+      },
+    });
+
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleGlobalKeys);
     document.addEventListener('visibilitychange', this.handleVisibility);
@@ -568,6 +622,26 @@ export class Game {
       manarPrompt.isCoop = true;
     }
 
+    this.roomClient.pushHud({
+      phase: this.phase,
+      episodeId: this.episode.id,
+      episodeTitle: this.episode.title,
+      roomName: this.cameraMgr.getActiveZone().label,
+      elapsedSeconds: this.stats.elapsedSeconds,
+      players: {
+        loki: {
+          heldItem: this.loki.getCarryProp()?.label ?? null,
+          promptText: lokiPrompt.visible ? lokiPrompt.text : null,
+          promptCoop: lokiPrompt.isCoop,
+        },
+        manar: {
+          heldItem: this.manar.getCarryProp()?.label ?? null,
+          promptText: manarPrompt.visible ? manarPrompt.text : null,
+          promptCoop: manarPrompt.isCoop,
+        },
+      },
+    });
+
     this.onHudUpdate({
       phase: this.phase,
       episodeId: this.episode.id,
@@ -583,6 +657,8 @@ export class Game {
       dialogue: this.activeDialogue,
       stats: { ...this.stats },
       connectedGamepads: this.inputMgr.getConnectedGamepads(),
+      roomCode: this.roomCode,
+      phoneConnected: { ...this.phoneConnected },
       disconnectedWarning: this.disconnectedWarning,
       debugEnabled: this.debugOverlay.isEnabled(),
       debugInfo: this.debugOverlay.isEnabled()
@@ -603,6 +679,7 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleGlobalKeys);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    this.roomClient.dispose();
     this.inputMgr.dispose();
     this.audioMgr.dispose();
     this.debugOverlay.dispose();

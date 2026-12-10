@@ -6,7 +6,8 @@ export type InputDeviceType =
   | 'keyboard_wasd'
   | 'keyboard_arrows'
   | 'gamepad_0'
-  | 'gamepad_1';
+  | 'gamepad_1'
+  | 'phone';
 
 export interface PlayerInput {
   moveX: number;
@@ -75,6 +76,8 @@ export interface HudSnapshot {
   dialogue: DialogueLine | null;
   stats: ChaosStats;
   connectedGamepads: number[];
+  roomCode: string | null;
+  phoneConnected: Record<PlayerId, boolean>;
   disconnectedWarning: string | null;
   debugEnabled: boolean;
   debugInfo?: {

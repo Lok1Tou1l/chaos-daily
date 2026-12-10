@@ -1,16 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { Game } from './core/Game';
+import type { RoomPlayerId } from './core/roomProtocol';
 import type { DeviceAssignment, HudSnapshot, InputDeviceType, PlayerId } from './core/types';
 import { GameHUD } from './ui/GameHUD';
 import { PauseMenu, VictoryModal } from './ui/GameModals';
+import { PhoneControllerView } from './ui/PhoneControllerView';
 import { PlayerJoinModal } from './ui/PlayerJoinModal';
 import { TitleScreen } from './ui/TitleScreen';
 
+function getInitialPhoneParams(): {
+  isPhoneMode: boolean;
+  joinCode: string;
+  preferredPlayer?: RoomPlayerId;
+} {
+  if (typeof window === 'undefined') {
+    return { isPhoneMode: false, joinCode: '' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const joinParam = (params.get('join') ?? '').trim().toUpperCase();
+  const controllerParam = params.get('controller');
+  const playerParam = params.get('player');
+  const preferredPlayer: RoomPlayerId | undefined =
+    playerParam === 'loki' || playerParam === 'manar' ? playerParam : undefined;
+
+  return {
+    isPhoneMode: Boolean(joinParam) || controllerParam === '1',
+    joinCode: joinParam,
+    preferredPlayer,
+  };
+}
+
 export default function App() {
+  const initialParams = useRef(getInitialPhoneParams());
+  const [phoneControllerMode, setPhoneControllerMode] = useState(
+    initialParams.current.isPhoneMode,
+  );
+
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Game | null>(null);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialParams.current.isPhoneMode);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [assignment, setAssignment] = useState<DeviceAssignment>({
@@ -20,12 +49,26 @@ export default function App() {
   const [muted, setMuted] = useState(false);
 
   useEffect(() => {
+    if (phoneControllerMode) {
+      setLoading(false);
+      return;
+    }
+
     let mounted = true;
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
 
+    setLoading(true);
+    setLoadError(null);
+
     Game.create(mountEl, (snapshot) => {
-      if (mounted) setHud(snapshot);
+      if (mounted) {
+        setHud(snapshot);
+        const g = gameRef.current;
+        if (g) {
+          setAssignment(g.getDeviceAssignment());
+        }
+      }
     })
       .then((game) => {
         if (!mounted) {
@@ -49,10 +92,11 @@ export default function App() {
       gameRef.current?.dispose();
       gameRef.current = null;
     };
-  }, []);
+  }, [phoneControllerMode]);
 
   // Enter key on Title screen starts immediately
   useEffect(() => {
+    if (phoneControllerMode) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' && hud?.phase === 'title') {
         gameRef.current?.startEpisode();
@@ -60,7 +104,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hud?.phase]);
+  }, [hud?.phase, phoneControllerMode]);
 
   const handleAssign = (playerId: PlayerId, device: InputDeviceType) => {
     const g = gameRef.current;
@@ -74,6 +118,21 @@ export default function App() {
     if (!g) return;
     setMuted(g.toggleMute());
   };
+
+  if (phoneControllerMode) {
+    return (
+      <PhoneControllerView
+        initialCode={initialParams.current.joinCode}
+        initialPlayer={initialParams.current.preferredPlayer}
+        onExitToGame={() => {
+          if (window.location.search) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+          setPhoneControllerMode(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#171326]">
@@ -89,6 +148,13 @@ export default function App() {
             <p className="mt-1.5 text-xs font-bold text-[#f9a8d4]">
               Warming up the kitchen stove and mini-shop register
             </p>
+            <button
+              type="button"
+              onClick={() => setPhoneControllerMode(true)}
+              className="game-btn mt-4 rounded-2xl bg-[#fff8eb] px-4 py-2 text-xs font-extrabold text-[#171326] hover:bg-[#fde68a]"
+            >
+              Joining on a Phone? Open Wireless Controller
+            </button>
           </div>
         </div>
       )}
@@ -100,6 +166,13 @@ export default function App() {
               Browser Support Notice
             </h2>
             <p className="mt-2 text-sm font-semibold text-slate-200">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setPhoneControllerMode(true)}
+              className="game-btn mt-4 rounded-2xl bg-[#fbbf24] px-4 py-2.5 font-display text-sm font-bold text-[#171326]"
+            >
+              Open Phone Controller Mode Instead
+            </button>
           </div>
         </div>
       )}
@@ -112,9 +185,12 @@ export default function App() {
               bestTimeSeconds={hud.stats.bestTimeSeconds}
               muted={muted}
               connectedGamepads={hud.connectedGamepads}
+              roomCode={hud.roomCode}
+              phoneConnected={hud.phoneConnected}
               onSelectEpisode={(id) => gameRef.current?.selectEpisode(id)}
               onQuickStart={() => gameRef.current?.startEpisode()}
               onOpenJoin={() => gameRef.current?.setPhase('join')}
+              onOpenPhoneMode={() => setPhoneControllerMode(true)}
               onToggleMute={handleToggleMute}
             />
           )}
@@ -123,6 +199,8 @@ export default function App() {
             <PlayerJoinModal
               assignment={assignment}
               connectedGamepads={hud.connectedGamepads}
+              roomCode={hud.roomCode}
+              phoneConnected={hud.phoneConnected}
               onAssign={handleAssign}
               onStart={() => gameRef.current?.startEpisode()}
               onBack={() => gameRef.current?.setPhase('title')}

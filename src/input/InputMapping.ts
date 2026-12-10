@@ -43,6 +43,8 @@ export function getDeviceLabel(device: InputDeviceType): string {
       return 'Controller 1';
     case 'gamepad_1':
       return 'Controller 2';
+    case 'phone':
+      return 'Phone Controller';
   }
 }
 
@@ -69,6 +71,15 @@ export function getActionKeyHints(device: InputDeviceType): {
       drop: '.',
       context: 'R-Shift',
       sprint: 'M',
+    };
+  }
+  if (device === 'phone') {
+    return {
+      move: 'Touch Stick',
+      interact: 'Grab Btn',
+      drop: 'Throw Btn',
+      context: 'Hold Btn',
+      sprint: 'Dash',
     };
   }
   return {
