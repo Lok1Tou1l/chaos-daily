@@ -1,5 +1,7 @@
 export type PlayerId = 'loki' | 'manar';
 
+export type EpisodeId = 'breakfast' | 'minishop';
+
 export type InputDeviceType =
   | 'keyboard_wasd'
   | 'keyboard_arrows'
@@ -63,6 +65,8 @@ export interface ChaosStats {
 
 export interface HudSnapshot {
   phase: GamePhase;
+  episodeId: EpisodeId;
+  episodeTitle: string;
   roomName: string;
   objectives: ObjectiveItem[];
   prompts: Record<PlayerId, PlayerPromptInfo>;

@@ -1,139 +1,262 @@
-import { Gamepad2, Play, Settings2, Volume2, VolumeX } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Check,
+  Crown,
+  Gamepad2,
+  Play,
+  Settings2,
+  ShoppingBasket,
+  Sparkles,
+  Trophy,
+  UtensilsCrossed,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { EpisodeId } from '../core/types';
 
 interface TitleScreenProps {
+  episodeId: EpisodeId;
   bestTimeSeconds: number | null;
   muted: boolean;
   connectedGamepads: number[];
+  onSelectEpisode: (id: EpisodeId) => void;
   onQuickStart: () => void;
   onOpenJoin: () => void;
   onToggleMute: () => void;
 }
 
 export function TitleScreen({
+  episodeId,
   bestTimeSeconds,
   muted,
   connectedGamepads,
+  onSelectEpisode,
   onQuickStart,
   onOpenJoin,
   onToggleMute,
 }: TitleScreenProps) {
+  const [bgFailed, setBgFailed] = useState(false);
+  const isShop = episodeId === 'minishop';
+
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-6 md:p-10">
-      {/* Top Bar */}
-      <div className="flex items-start justify-between">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-white/15 bg-[#161822]/90 px-4 py-2 text-xs font-bold tracking-wide text-amber-300 shadow-lg">
-          <span>EPISODE 01</span>
-          <span className="text-white/30">|</span>
-          <span className="text-slate-200">BREAKFAST DISASTER</span>
+    <div className="pointer-events-auto absolute inset-0 z-20 flex flex-col justify-between overflow-hidden bg-[#1b162e]">
+      {/* Full-bleed Illustrated Title Backdrop */}
+      {!bgFailed && (
+        <img
+          src="/assets/aistudio/image_89e20900.png"
+          alt="Loki and Manar sitting on the couch with their cat beneath the Loki and Manar logo"
+          referrerPolicy="no-referrer"
+          onError={() => setBgFailed(true)}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
+      )}
+
+      {/* Subtle edge framing scrims — leaves the upper-center "Loki and Manar" logo, characters & cat cleanly visible */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#130f22]/65 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-[#120e20] via-[#120e20]/82 to-transparent" />
+
+      {/* Top Corner Chrome (leaves center logo unobstructed) */}
+      <div className="relative z-10 flex items-start justify-between p-4 md:px-7 md:pt-5">
+        {/* Left Episode Ribbon */}
+        <div className="game-ticket flex items-center gap-2.5 rounded-2xl bg-[#fff8eb] px-3.5 py-2 text-[#171326]">
+          <span
+            className={`rounded-lg border-2 border-[#171326] px-2 py-0.5 font-display text-[11px] font-bold tracking-wider uppercase ${
+              isShop ? 'bg-[#f472b6] text-[#171326]' : 'bg-[#fbbf24] text-[#171326]'
+            }`}
+          >
+            {isShop ? 'Episode 02' : 'Episode 01'}
+          </span>
+          <span className="font-display text-sm font-bold tracking-tight">
+            {isShop ? 'Mini-Shop Mayhem' : 'Breakfast Disaster'}
+          </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Right Record & Audio Controls */}
+        <div className="flex items-center gap-2.5">
           {bestTimeSeconds !== null && (
-            <div className="rounded-xl border border-amber-400/30 bg-[#161822]/90 px-3.5 py-2 text-xs font-bold text-amber-200 tabular-nums">
-              Best Time: {bestTimeSeconds.toFixed(1)}s
+            <div className="game-ticket flex items-center gap-2 rounded-2xl bg-[#fff8eb] px-3.5 py-2 text-xs font-extrabold text-[#171326] tabular-nums">
+              <Trophy className="h-4 w-4 text-amber-500" />
+              <span>Best {bestTimeSeconds.toFixed(1)}s</span>
             </div>
           )}
           <button
             type="button"
             onClick={onToggleMute}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#161822]/90 text-slate-200 transition-colors hover:border-amber-400/50 hover:text-amber-300"
+            aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
             title={muted ? 'Unmute Audio' : 'Mute Audio'}
+            className="game-btn flex h-10 w-10 items-center justify-center rounded-2xl bg-[#fff8eb] text-[#171326] hover:bg-[#fde68a]"
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {/* Left-aligned Title Lockup leaving center-right 3D world clearly visible */}
-      <div className="my-auto max-w-md">
-        <div className="pointer-events-auto rounded-2xl border border-white/15 bg-[#161822]/92 p-6 shadow-2xl">
-          <div className="mb-4 flex items-center gap-4">
-            <img
-              src="/assets/aistudio/image_88b702c0.png"
-              alt="Loki and Manar"
-              className="h-20 w-28 rounded-xl border-2 border-amber-400/50 object-cover shadow-md"
-            />
-            <div className="flex-1">
-              {/* Bespoke inline SVG Title Lockup */}
-              <svg
-                viewBox="0 0 280 96"
-                className="h-auto w-full"
-                aria-label="Loki and Manar: Everyday Chaos"
+      {/* Center spacer preserves full view of logo + Loki + Cat + Manar */}
+      {bgFailed && (
+        <div className="relative z-10 my-auto text-center">
+          <h1 className="font-display text-5xl font-bold tracking-tight text-[#fbbf24] drop-shadow-[0_4px_0_#171326]">
+            Loki <span className="text-white">&amp;</span>{' '}
+            <span className="text-[#f472b6]">Manar</span>
+          </h1>
+          <p className="mt-1 font-display text-lg font-semibold text-white/90">
+            Everyday Chaos · 2-Player Co-op
+          </p>
+        </div>
+      )}
+
+      {/* Bottom Overcooked-style Episode Selector & Action Dock */}
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 pb-4 md:px-6 md:pb-5">
+        <div className="game-panel rounded-3xl bg-[#241e3d]/96 p-3.5 md:p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
+            {/* Episode Ticket Cards */}
+            <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {/* Episode 01 Card */}
+              <button
+                type="button"
+                onClick={() => onSelectEpisode('breakfast')}
+                className={`game-btn group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left ${
+                  episodeId === 'breakfast'
+                    ? 'bg-[#fff8eb] text-[#171326]'
+                    : 'bg-[#312952] text-slate-100 hover:bg-[#3a3161]'
+                }`}
               >
-                <defs>
-                  <linearGradient id="lmGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#fbbf24" />
-                    <stop offset="55%" stopColor="#fb7185" />
-                    <stop offset="100%" stopColor="#38bdf8" />
-                  </linearGradient>
-                </defs>
-                <text
-                  x="2"
-                  y="34"
-                  fill="#ffffff"
-                  fontFamily="Fredoka, Nunito, sans-serif"
-                  fontWeight="700"
-                  fontSize="31"
-                  letterSpacing="0.5"
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#171326] ${
+                    episodeId === 'breakfast'
+                      ? 'bg-[#fbbf24] text-[#171326]'
+                      : 'bg-[#42386c] text-[#fbbf24]'
+                  }`}
                 >
-                  LOKI &amp; MANAR
-                </text>
-                <rect x="2" y="45" width="268" height="36" rx="8" fill="url(#lmGrad)" />
-                <text
-                  x="136"
-                  y="70"
-                  textAnchor="middle"
-                  fill="#141622"
-                  fontFamily="Fredoka, Nunito, sans-serif"
-                  fontWeight="700"
-                  fontSize="21"
-                  letterSpacing="1.6"
+                  <UtensilsCrossed className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`font-display text-[11px] font-bold tracking-wider uppercase ${
+                        episodeId === 'breakfast' ? 'text-amber-700' : 'text-[#fbbf24]'
+                      }`}
+                    >
+                      Ep 01 · Kitchen
+                    </span>
+                    {episodeId === 'breakfast' && (
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        Selected
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-display truncate text-base font-bold">
+                    Breakfast Disaster
+                  </div>
+                  <div
+                    className={`truncate text-xs ${
+                      episodeId === 'breakfast' ? 'text-slate-600' : 'text-slate-300'
+                    }`}
+                  >
+                    Crack eggs, toast bread &amp; clear the hall
+                  </div>
+                </div>
+              </button>
+
+              {/* Episode 02 Card */}
+              <button
+                type="button"
+                onClick={() => onSelectEpisode('minishop')}
+                className={`game-btn group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left ${
+                  episodeId === 'minishop'
+                    ? 'bg-[#fff8eb] text-[#171326]'
+                    : 'bg-[#312952] text-slate-100 hover:bg-[#3a3161]'
+                }`}
+              >
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#171326] ${
+                    episodeId === 'minishop'
+                      ? 'bg-[#f472b6] text-[#171326]'
+                      : 'bg-[#42386c] text-[#f472b6]'
+                  }`}
                 >
-                  EVERYDAY CHAOS
-                </text>
-              </svg>
+                  <ShoppingBasket className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`font-display text-[11px] font-bold tracking-wider uppercase ${
+                        episodeId === 'minishop' ? 'text-pink-700' : 'text-[#f472b6]'
+                      }`}
+                    >
+                      Ep 02 · Store
+                    </span>
+                    {episodeId === 'minishop' && (
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        Selected
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-display truncate text-base font-bold">
+                    Mini-Shop Mayhem
+                  </div>
+                  <div
+                    className={`truncate text-xs ${
+                      episodeId === 'minishop' ? 'text-slate-600' : 'text-slate-300'
+                    }`}
+                  >
+                    Freezer heist, co-op pallet &amp; checkout dash
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2.5 sm:flex-row lg:w-auto">
+              <button
+                type="button"
+                onClick={onOpenJoin}
+                className="game-btn flex items-center justify-center gap-2 rounded-2xl bg-[#fff8eb] px-4 py-3 font-display text-sm font-bold text-[#171326] hover:bg-[#fce7f3]"
+              >
+                <Settings2 className="h-4 w-4 text-pink-600" />
+                <span>Co-op Setup</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onQuickStart}
+                className="game-btn flex min-w-[196px] items-center justify-center gap-2.5 rounded-2xl bg-[#fbbf24] px-6 py-3 font-display text-base font-bold text-[#171326] hover:bg-[#fcd34d]"
+              >
+                <Play className="h-5 w-5 fill-current" />
+                <span>{isShop ? 'Open Mini-Shop!' : 'Start Breakfast!'}</span>
+              </button>
             </div>
           </div>
 
-          <p className="mb-5 text-sm leading-relaxed text-slate-300">
-            Two people, one apartment, zero common sense. Team up locally to raid the spring-loaded pantry, cook breakfast, and haul it across the dining room.
-          </p>
+          {/* Slim Footer Key & Co-op Status Row */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/12 pt-2 text-[11px] font-bold text-slate-200">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1 text-[#fbbf24]">
+                <Crown className="h-3.5 w-3.5" />
+                Loki (P1): <span className="text-white">WASD · E Grab · Q Throw · Space Hold</span>
+              </span>
+              <span className="text-white/25">•</span>
+              <span className="inline-flex items-center gap-1 text-[#f472b6]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Manar (P2):{' '}
+                <span className="text-white">
+                  Pad / Arrows · Enter Grab · . Throw · R-Shift Hold
+                </span>
+              </span>
+            </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <button
-              type="button"
-              onClick={onQuickStart}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg transition-transform hover:bg-amber-300 active:scale-[0.98]"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              <span>Start Breakfast</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenJoin}
-              className="flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-slate-800 px-4 py-3 text-sm font-bold text-slate-100 transition-colors hover:border-sky-400/60 hover:bg-slate-700"
-            >
-              <Settings2 className="h-4 w-4 text-sky-300" />
-              <span>Player Setup</span>
-            </button>
+            <div className="flex items-center gap-2 text-slate-300">
+              <Gamepad2 className="h-3.5 w-3.5 text-[#f472b6]" />
+              <span>
+                {connectedGamepads.length > 0
+                  ? `${connectedGamepads.length} Controller Ready`
+                  : 'Keyboard + Gamepad Supported'}
+              </span>
+              <span className="text-white/25">•</span>
+              <span className="text-[#fbbf24]">Enter to Play</span>
+            </div>
           </div>
-
-          <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <Gamepad2 className="h-3.5 w-3.5 text-sky-400" />
-              {connectedGamepads.length > 0
-                ? `${connectedGamepads.length} Controller Ready`
-                : 'Keyboard Co-op or Controller Ready'}
-            </span>
-            <span className="font-semibold text-amber-300">Press Enter to Play</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Single flat control-hint line */}
-      <div className="flex justify-center">
-        <div className="rounded-xl border border-white/10 bg-[#161822]/90 px-4 py-2 text-xs font-semibold text-slate-300 shadow">
-          P1 (Loki): WASD Move · E Pick Up · Q Throw · Space Hold &nbsp;|&nbsp; P2 (Manar): Controller or Arrows · Enter Pick Up · . Throw · R-Shift Hold
         </div>
       </div>
     </div>

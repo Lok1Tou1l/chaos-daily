@@ -9,7 +9,7 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #161822;
+    background-color: #171326;
     font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     user-select: none;
     -webkit-user-select: none;
@@ -22,4 +22,42 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Tactile comic/arcade UI surfaces inspired by modern co-op kitchen games */
+.game-panel {
+  border: 2.5px solid #171326;
+  box-shadow: 0 5px 0 #171326;
+}
+
+.game-ticket {
+  border: 2.5px solid #171326;
+  box-shadow: 0 4px 0 #171326;
+}
+
+.game-btn {
+  border: 2.5px solid #171326;
+  box-shadow: 0 4px 0 #171326;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+}
+
+.game-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 #171326;
+}
+
+.game-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #171326;
+}
+
+.game-keycap {
+  border: 2px solid #171326;
+  box-shadow: 0 2px 0 #171326;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-btn {
+    transition: none;
+  }
 }

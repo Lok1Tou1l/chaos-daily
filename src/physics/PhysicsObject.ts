@@ -55,7 +55,7 @@ export class PhysicsProp implements Interactable {
     this.body = opts.body;
     this.collider = opts.collider;
     this.spawnPos = opts.spawnPos.clone();
-    this.carryOffset = opts.carryOffset ? opts.carryOffset.clone() : new THREE.Vector3(0, 0.9, 0.65);
+    this.carryOffset = opts.carryOffset ? opts.carryOffset.clone() : new THREE.Vector3(0, 0.78, 0.56);
     this.throwStrength = opts.throwStrength ?? 7.8;
     this.heavyCoop = Boolean(opts.heavyCoop);
     this.onPickup = opts.onPickup;
@@ -95,11 +95,13 @@ export class PhysicsProp implements Interactable {
       this.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
       this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      this.collider.setSensor(true);
       this.collider.setCollisionGroups(
         makeCollisionGroups(COLLISION_GROUP_CARRIED, COLLISION_GROUP_WORLD),
       );
     } else {
       this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      this.collider.setSensor(false);
       this.collider.setCollisionGroups(
         makeCollisionGroups(
           COLLISION_GROUP_PROP,

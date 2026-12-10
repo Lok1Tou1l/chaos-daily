@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BreakfastEpisode } from '../episodes/breakfast/BreakfastEpisode';
+import { MiniShopEpisode } from '../episodes/minishop/MiniShopEpisode';
 import { AudioManager } from '../gameplay/AudioManager';
 import { ParticleSystem } from '../gameplay/ParticleSystem';
 import { getActionKeyHints } from '../input/InputMapping';
@@ -7,30 +8,27 @@ import { InputManager } from '../input/InputManager';
 import { InteractionSystem } from '../interaction/InteractionSystem';
 import { CarrySystem } from '../physics/CarrySystem';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
+import { preloadCharacterModels } from '../players/CharacterFactory';
 import { Player } from '../players/Player';
 import { PlayerController } from '../players/PlayerController';
 import { CameraManager } from '../rendering/CameraManager';
+import { preloadKenneyAssets } from '../rendering/KenneyAssets';
 import { setupApartmentLighting } from '../rendering/Lighting';
 import { GameRenderer } from '../rendering/Renderer';
 import { DebugOverlay } from './DebugOverlay';
+import type { GameEpisode } from './Episode';
 import { EventBus } from './EventBus';
 import type {
   ChaosStats,
   DeviceAssignment,
   DialogueLine,
+  EpisodeId,
   GamePhase,
   HudSnapshot,
   InputDeviceType,
   ObjectiveItem,
   PlayerId,
 } from './types';
-
-const APARTMENT_BOUNDS = {
-  minX: -7.85,
-  maxX: 8.15,
-  minZ: -4.65,
-  maxZ: 4.75,
-};
 
 export class Game {
   readonly bus = new EventBus();
@@ -45,11 +43,12 @@ export class Game {
   readonly playerController: PlayerController;
   readonly particles: ParticleSystem;
   readonly debugOverlay: DebugOverlay;
-  readonly episode: BreakfastEpisode;
+  episode: GameEpisode;
 
   readonly loki: Player;
   readonly manar: Player;
 
+  private activeEpisodeId: EpisodeId = 'breakfast';
   private phase: GamePhase = 'title';
   private frameId = 0;
   private lastTime = performance.now();
@@ -64,6 +63,8 @@ export class Game {
   private dialogueTimer = 0;
   private disconnectedWarning: string | null = null;
   private latestObjectives: ObjectiveItem[] = [];
+  private contextPromptLoki: string | null = null;
+  private contextPromptManar: string | null = null;
   private stats: ChaosStats = {
     elapsedSeconds: 0,
     throwsMade: 0,
@@ -107,14 +108,14 @@ export class Game {
     this.loki = new Player(
       'loki',
       'Loki',
-      new THREE.Vector3(-4.2, 0, 1.4),
+      new THREE.Vector3(-2.9, 0, -0.4),
       this.physics,
       this.scene,
     );
     this.manar = new Player(
       'manar',
       'Manar',
-      new THREE.Vector3(-1.4, 0, 1.6),
+      new THREE.Vector3(-1.3, 0, -0.3),
       this.physics,
       this.scene,
     );
@@ -122,16 +123,7 @@ export class Game {
     this.carrySystem.registerCarrier('loki', this.loki);
     this.carrySystem.registerCarrier('manar', this.manar);
 
-    this.episode = new BreakfastEpisode(
-      this.scene,
-      this.physics,
-      this.bus,
-      this.carrySystem,
-      this.interactionSystem,
-      this.particles,
-      this.gameRenderer.renderer.capabilities.getMaxAnisotropy(),
-      this.cameraMgr,
-    );
+    this.episode = this.buildEpisode('breakfast');
     this.episode.setPlayersRef({ loki: this.loki, manar: this.manar });
 
     // Pre-warm shaders when running on GPU
@@ -148,11 +140,41 @@ export class Game {
     this.startLoop();
   }
 
+  private buildEpisode(id: EpisodeId): GameEpisode {
+    const maxAniso = this.gameRenderer.renderer.capabilities.getMaxAnisotropy();
+    if (id === 'minishop') {
+      return new MiniShopEpisode(
+        this.scene,
+        this.physics,
+        this.bus,
+        this.carrySystem,
+        this.interactionSystem,
+        this.particles,
+        maxAniso,
+        this.cameraMgr,
+      );
+    }
+    return new BreakfastEpisode(
+      this.scene,
+      this.physics,
+      this.bus,
+      this.carrySystem,
+      this.interactionSystem,
+      this.particles,
+      maxAniso,
+      this.cameraMgr,
+    );
+  }
+
   static async create(
     container: HTMLElement,
     onHudUpdate: (snapshot: HudSnapshot) => void,
   ): Promise<Game> {
-    const physics = await PhysicsWorld.create();
+    const [physics] = await Promise.all([
+      PhysicsWorld.create(),
+      preloadCharacterModels(),
+      preloadKenneyAssets(),
+    ]);
     return new Game(container, physics, onHudUpdate);
   }
 
@@ -239,6 +261,40 @@ export class Game {
     this.emitHudSnapshot();
   }
 
+  selectEpisode(id: EpisodeId): void {
+    if (this.activeEpisodeId === id) return;
+    this.activeEpisodeId = id;
+    this.carrySystem.reset();
+    this.episode.dispose();
+    this.episode = this.buildEpisode(id);
+    this.episode.setPlayersRef({ loki: this.loki, manar: this.manar });
+
+    this.loki.spawnPos.copy(this.episode.spawnLoki);
+    this.manar.spawnPos.copy(this.episode.spawnManar);
+    this.loki.resetToSpawn();
+    this.manar.resetToSpawn();
+    this.cameraMgr.reset();
+    this.victoryDelayTimer = 0;
+    this.activeDialogue = null;
+    this.contextPromptLoki = null;
+    this.contextPromptManar = null;
+
+    const savedBest = localStorage.getItem(`lm_best_time_${id}`) ?? (id === 'breakfast' ? localStorage.getItem('lm_best_time') : null);
+    this.stats = {
+      elapsedSeconds: 0,
+      throwsMade: 0,
+      itemsDropped: 0,
+      coopActionsCompleted: 0,
+      kitchenMessCount: 0,
+      bestTimeSeconds: savedBest && !Number.isNaN(Number(savedBest)) ? Number(savedBest) : null,
+    };
+
+    if (!this.gameRenderer.isSoftwareGl) {
+      this.gameRenderer.renderer.compile(this.scene, this.cameraMgr.camera);
+    }
+    this.emitHudSnapshot();
+  }
+
   startEpisode(): void {
     this.audioMgr.unlock();
     this.audioMgr.startBackgroundGroove();
@@ -247,7 +303,10 @@ export class Game {
     this.bus.emit('dialogue:show', {
       id: 'intro-1',
       speaker: 'Manar',
-      text: 'Okay Loki, simple plan: eggs, toast, coffee. Do NOT throw the pan.',
+      text:
+        this.activeEpisodeId === 'minishop'
+          ? 'Quick grocery run, Loki! Grab bread, fruit, soda, gelato—and please no cart surfing.'
+          : 'Okay Loki, simple plan: eggs, toast, coffee. Do NOT throw the pan.',
       duration: 4.0,
     });
   }
@@ -259,6 +318,8 @@ export class Game {
     this.episode.reset();
     this.cameraMgr.reset();
     this.victoryDelayTimer = 0;
+    this.contextPromptLoki = null;
+    this.contextPromptManar = null;
     this.stats = {
       elapsedSeconds: 0,
       throwsMade: 0,
@@ -271,7 +332,10 @@ export class Game {
     this.bus.emit('dialogue:show', {
       id: 'restart-1',
       speaker: 'Loki',
-      text: 'Fresh kitchen! Nobody saw that first attempt.',
+      text:
+        this.activeEpisodeId === 'minishop'
+          ? 'Clean aisles! Nobody saw that pallet spin out.'
+          : 'Fresh kitchen! Nobody saw that first attempt.',
       duration: 3.0,
     });
   }
@@ -376,9 +440,9 @@ export class Game {
     const manarIn = this.inputMgr.getPlayerInput('manar');
 
     // 2. Movement via Rapier CharacterController
-    this.playerController.update(this.loki, lokiIn, dt, APARTMENT_BOUNDS);
-    this.playerController.update(this.manar, manarIn, dt, APARTMENT_BOUNDS);
-    this.playerController.separatePlayers(this.loki, this.manar);
+    this.playerController.update(this.loki, lokiIn, dt, this.episode.bounds);
+    this.playerController.update(this.manar, manarIn, dt, this.episode.bounds);
+    this.playerController.separatePlayers(this.loki, this.manar, this.episode.bounds);
 
     // 3. Interaction & Carry Actions
     this.processPlayerActions(this.loki, lokiIn);
@@ -394,6 +458,8 @@ export class Game {
       manarIn.contextualAction,
     );
     this.latestObjectives = epOut.objectives;
+    this.contextPromptLoki = epOut.contextPromptLoki;
+    this.contextPromptManar = epOut.contextPromptManar;
 
     if (!epOut.isVictory) {
       this.stats.elapsedSeconds += dt;
@@ -405,7 +471,13 @@ export class Game {
           this.stats.elapsedSeconds < this.stats.bestTimeSeconds
         ) {
           this.stats.bestTimeSeconds = this.stats.elapsedSeconds;
-          localStorage.setItem('lm_best_time', this.stats.bestTimeSeconds.toFixed(1));
+          localStorage.setItem(
+            `lm_best_time_${this.activeEpisodeId}`,
+            this.stats.bestTimeSeconds.toFixed(1),
+          );
+          if (this.activeEpisodeId === 'breakfast') {
+            localStorage.setItem('lm_best_time', this.stats.bestTimeSeconds.toFixed(1));
+          }
         }
         this.setPhase('victory');
       }
@@ -479,17 +551,18 @@ export class Game {
       manarHints.drop,
     );
 
-    // Inject contextual hold hints when near cupboard/stove dial
+    // Inject active episode's contextual hold hints
     const lPos = this.loki.getPosition();
     const mPos = this.manar.getPosition();
-    if (Math.hypot(lPos.x - -5.3, lPos.z - -3.15) < 1.45 && !lokiPrompt.visible) {
-      lokiPrompt.text = 'Hold Cupboard Open';
+
+    if (this.contextPromptLoki && !lokiPrompt.visible) {
+      lokiPrompt.text = this.contextPromptLoki;
       lokiPrompt.actionKey = lokiHints.context;
       lokiPrompt.visible = true;
       lokiPrompt.isCoop = true;
     }
-    if (Math.hypot(mPos.x - -5.3, mPos.z - -3.15) < 1.45 && !manarPrompt.visible) {
-      manarPrompt.text = 'Hold Cupboard Open';
+    if (this.contextPromptManar && !manarPrompt.visible) {
+      manarPrompt.text = this.contextPromptManar;
       manarPrompt.actionKey = manarHints.context;
       manarPrompt.visible = true;
       manarPrompt.isCoop = true;
@@ -497,6 +570,8 @@ export class Game {
 
     this.onHudUpdate({
       phase: this.phase,
+      episodeId: this.episode.id,
+      episodeTitle: this.episode.title,
       roomName: this.cameraMgr.getActiveZone().label,
       objectives: this.latestObjectives,
       prompts: {

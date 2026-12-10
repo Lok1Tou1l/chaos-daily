@@ -96,8 +96,25 @@ export class CarrySystem {
     prop.heldBy = null;
     prop.setCarriedState(false);
 
+    const carrierPos = carrier.getPosition();
     const yaw = carrier.getFacingYaw();
     _forward.set(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+
+    // Pull release position slightly closer to player hands if near walls/furniture
+    const curT = prop.body.translation();
+    const dx = curT.x - carrierPos.x;
+    const dz = curT.z - carrierPos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.45) {
+      prop.body.setTranslation(
+        {
+          x: carrierPos.x + _forward.x * 0.44,
+          y: Math.max(0.55, carrierPos.y + 0.68),
+          z: carrierPos.z + _forward.z * 0.44,
+        },
+        true,
+      );
+    }
 
     if (throwProp) {
       const str = prop.throwStrength;
@@ -122,9 +139,9 @@ export class CarrySystem {
     } else {
       prop.body.setLinvel(
         {
-          x: _forward.x * 1.4,
-          y: 0.5,
-          z: _forward.z * 1.4,
+          x: _forward.x * 1.35,
+          y: 0.4,
+          z: _forward.z * 1.35,
         },
         true,
       );
@@ -153,9 +170,9 @@ export class CarrySystem {
       );
 
       const cur = prop.body.translation();
-      const nx = damp(cur.x, _targetPos.x, 22, dt);
-      const ny = damp(cur.y, _targetPos.y, 22, dt);
-      const nz = damp(cur.z, _targetPos.z, 22, dt);
+      const nx = damp(cur.x, _targetPos.x, 38, dt);
+      const ny = damp(cur.y, _targetPos.y, 38, dt);
+      const nz = damp(cur.z, _targetPos.z, 38, dt);
       prop.body.setNextKinematicTranslation({ x: nx, y: ny, z: nz });
 
       _euler.set(0, yaw, 0);

@@ -26,7 +26,7 @@ export class GameRenderer {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.9;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
     );
@@ -37,6 +37,7 @@ export class GameRenderer {
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = this.envRT.texture;
+    scene.environmentIntensity = 0.35;
     pmremGenerator.dispose();
 
     this.renderer.domElement.style.display = 'block';

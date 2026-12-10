@@ -13,6 +13,8 @@ import {
 import { CharacterAnimator } from './CharacterAnimator';
 import { type CharacterRig, createCharacterRig } from './CharacterFactory';
 
+const CAPSULE_CENTER_Y = 0.59;
+
 export class Player implements CarrierState {
   readonly id: PlayerId;
   readonly displayName: string;
@@ -27,6 +29,7 @@ export class Player implements CarrierState {
   facingYaw = 0;
   isHoldingAction = false;
   private carriedProp: PhysicsProp | null = null;
+  private pendingPos = new THREE.Vector3();
   private cachedPos = new THREE.Vector3();
 
   constructor(
@@ -39,6 +42,7 @@ export class Player implements CarrierState {
     this.id = id;
     this.displayName = displayName;
     this.spawnPos = spawnPos.clone();
+    this.pendingPos.copy(spawnPos);
 
     this.rig = createCharacterRig(id);
     this.rig.root.position.copy(spawnPos);
@@ -47,15 +51,15 @@ export class Player implements CarrierState {
     this.animator = new CharacterAnimator(this.rig);
 
     const RAPIER = physics.RAPIER;
-    // Capsule center at y + 0.55 (halfHeight 0.25 + radius 0.30 = 0.55 from bottom)
+    // Capsule center at y + 0.59 (halfHeight 0.25 + radius 0.34 = 0.59 from bottom)
     const bodyDesc = RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
       spawnPos.x,
-      spawnPos.y + 0.55,
+      spawnPos.y + CAPSULE_CENTER_Y,
       spawnPos.z,
     );
     this.body = physics.world.createRigidBody(bodyDesc);
 
-    const colDesc = RAPIER.ColliderDesc.capsule(0.25, 0.3)
+    const colDesc = RAPIER.ColliderDesc.capsule(0.25, 0.34)
       .setCollisionGroups(
         makeCollisionGroups(
           COLLISION_GROUP_PLAYER,
@@ -64,17 +68,25 @@ export class Player implements CarrierState {
       );
     this.collider = physics.world.createCollider(colDesc, this.body);
 
-    this.controller = physics.world.createCharacterController(0.03);
+    this.controller = physics.world.createCharacterController(0.02);
     this.controller.setApplyImpulsesToDynamicBodies(true);
     this.controller.setCharacterMass(38);
     this.controller.setSlideEnabled(true);
-    this.controller.enableSnapToGround(0.25);
+    this.controller.disableAutostep();
   }
 
   getPosition(): THREE.Vector3 {
-    const t = this.body.translation();
-    this.cachedPos.set(t.x, t.y - 0.55, t.z);
+    this.cachedPos.copy(this.pendingPos);
     return this.cachedPos;
+  }
+
+  setPendingTranslation(x: number, centerY: number, z: number): void {
+    this.pendingPos.set(x, Math.max(0, centerY - CAPSULE_CENTER_Y), z);
+    this.body.setNextKinematicTranslation({ x, y: centerY, z });
+  }
+
+  getCapsuleCenterY(): number {
+    return CAPSULE_CENTER_Y;
   }
 
   getFacingYaw(): number {
@@ -94,8 +106,9 @@ export class Player implements CarrierState {
     this.facingYaw = 0;
     this.carriedProp = null;
     this.isHoldingAction = false;
+    this.pendingPos.copy(this.spawnPos);
     this.body.setTranslation(
-      { x: this.spawnPos.x, y: this.spawnPos.y + 0.55, z: this.spawnPos.z },
+      { x: this.spawnPos.x, y: this.spawnPos.y + CAPSULE_CENTER_Y, z: this.spawnPos.z },
       true,
     );
     this.syncVisual(0);
@@ -103,9 +116,13 @@ export class Player implements CarrierState {
 
   syncVisual(dt: number): void {
     const t = this.body.translation();
-    this.rig.root.position.set(t.x, Math.max(0, t.y - 0.55), t.z);
+    this.pendingPos.set(t.x, Math.max(0, t.y - CAPSULE_CENTER_Y), t.z);
+    this.rig.root.position.copy(this.pendingPos);
     this.rig.bodyGroup.rotation.y = this.facingYaw;
     const speed = Math.hypot(this.velocity.x, this.velocity.z);
-    this.animator.update(dt, speed, this.carriedProp !== null, this.isHoldingAction);
+    const activelyCarrying =
+      this.carriedProp !== null &&
+      (!this.carriedProp.heavyCoop || this.carriedProp.coopHolders.size >= 2);
+    this.animator.update(dt, speed, activelyCarrying, this.isHoldingAction);
   }
 }

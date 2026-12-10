@@ -16,6 +16,7 @@ const _playerCenter = new THREE.Vector3();
 
 export class CameraManager {
   readonly camera: THREE.PerspectiveCamera;
+  private zones: CameraZone[] = APARTMENT_CAMERA_ZONES;
   private activeZone: CameraZone = APARTMENT_CAMERA_ZONES[0];
   private currentPos = new THREE.Vector3();
   private currentLook = new THREE.Vector3();
@@ -24,7 +25,6 @@ export class CameraManager {
   private shakeDuration = 0;
   private shakeIntensity = 0;
 
-  // Title screen gentle orbit
   private titleMode = true;
   private titleTime = 0;
 
@@ -42,6 +42,15 @@ export class CameraManager {
 
   getActiveZone(): CameraZone {
     return this.activeZone;
+  }
+
+  setZones(zones: CameraZone[]): void {
+    this.zones = zones.length > 0 ? zones : APARTMENT_CAMERA_ZONES;
+    this.reset();
+  }
+
+  clearOccludables(): void {
+    this.occludables = [];
   }
 
   registerOccludable(mesh: THREE.Mesh): void {
@@ -74,17 +83,13 @@ export class CameraManager {
     );
   }
 
-  update(
-    dt: number,
-    lokiPos: THREE.Vector3,
-    manarPos: THREE.Vector3,
-  ): void {
+  update(dt: number, lokiPos: THREE.Vector3, manarPos: THREE.Vector3): void {
     if (this.titleMode) {
       this.titleTime += dt;
-      const swayX = Math.sin(this.titleTime * 0.35) * 1.4;
-      const swayZ = Math.cos(this.titleTime * 0.25) * 0.65;
-      _camPos.set(-0.5 + swayX, 8.8, 11.2 + swayZ);
-      _targetLook.set(-0.4, 0.85, 0.1);
+      const swayX = Math.sin(this.titleTime * 0.35) * 1.1;
+      const swayZ = Math.cos(this.titleTime * 0.25) * 0.5;
+      _camPos.set(-0.9 + swayX, 9.3, 10.8 + swayZ);
+      _targetLook.set(-0.2, 0.8, -0.35);
       this.currentPos.x = damp(this.currentPos.x, _camPos.x, 3, dt);
       this.currentPos.y = damp(this.currentPos.y, _camPos.y, 3, dt);
       this.currentPos.z = damp(this.currentPos.z, _camPos.z, 3, dt);
@@ -96,27 +101,26 @@ export class CameraManager {
       return;
     }
 
-    // Room-based anti-ping-pong transition:
-    // Only switch camera zone when BOTH players cross into the other room!
-    const kitchenZone = APARTMENT_CAMERA_ZONES[0];
-    const diningZone = APARTMENT_CAMERA_ZONES[1];
-    const margin = 0.25;
+    const kitchenZone = this.zones[0];
+    const hallZone = this.zones[1] ?? this.zones[0];
+    const margin = 0.2;
 
     if (
-      this.activeZone.id === 'kitchen' &&
-      this.isInsideZone(lokiPos, diningZone, margin) &&
-      this.isInsideZone(manarPos, diningZone, margin)
+      this.activeZone.id === kitchenZone.id &&
+      hallZone !== kitchenZone &&
+      this.isInsideZone(lokiPos, hallZone, margin) &&
+      this.isInsideZone(manarPos, hallZone, margin)
     ) {
-      this.activeZone = diningZone;
+      this.activeZone = hallZone;
     } else if (
-      this.activeZone.id === 'dining' &&
+      this.activeZone.id === hallZone.id &&
+      hallZone !== kitchenZone &&
       this.isInsideZone(lokiPos, kitchenZone, margin) &&
       this.isInsideZone(manarPos, kitchenZone, margin)
     ) {
       this.activeZone = kitchenZone;
     }
 
-    // Gentle framing nudge when players split across rooms so both stay visible in frame!
     const midX = (lokiPos.x + manarPos.x) * 0.5;
     const spreadX = Math.abs(lokiPos.x - manarPos.x);
     const zone = this.activeZone;
@@ -126,24 +130,22 @@ export class CameraManager {
     let desiredCamY = zone.cameraPosition.y;
     let desiredCamZ = zone.cameraPosition.z;
 
-    if (spreadX > 5.5) {
-      // Pull back subtly and bias toward midpoint so split players stay comfortably inside useful frame
-      const extraPull = clamp((spreadX - 5.5) * 0.45, 0, 2.8);
-      desiredCamX = clamp(midX, -1.8, 3.2);
-      desiredLookX = desiredCamX;
-      desiredCamY += extraPull * 0.7;
-      desiredCamZ += extraPull * 0.9;
+    if (spreadX > 6.2) {
+      const extraPull = clamp((spreadX - 6.2) * 0.45, 0, 2.4);
+      desiredCamX = clamp(midX - 0.5, -1.6, 2.6);
+      desiredLookX = clamp(midX, -0.5, 2.6);
+      desiredCamY += extraPull * 0.65;
+      desiredCamZ += extraPull * 0.85;
     } else {
-      // Subtle horizontal bias within current room bounds
       desiredCamX = clamp(
-        zone.cameraPosition.x + (midX - zone.lookAt.x) * 0.18,
-        zone.cameraPosition.x - 1.1,
-        zone.cameraPosition.x + 1.1,
+        zone.cameraPosition.x + (midX - zone.lookAt.x) * 0.14,
+        zone.cameraPosition.x - 0.9,
+        zone.cameraPosition.x + 0.9,
       );
       desiredLookX = clamp(
-        zone.lookAt.x + (midX - zone.lookAt.x) * 0.18,
-        zone.lookAt.x - 1.1,
-        zone.lookAt.x + 1.1,
+        zone.lookAt.x + (midX - zone.lookAt.x) * 0.14,
+        zone.lookAt.x - 0.9,
+        zone.lookAt.x + 0.9,
       );
     }
 
@@ -167,8 +169,6 @@ export class CameraManager {
     }
 
     this.camera.lookAt(this.currentLook);
-
-    // Camera-aware occlusion fade for foreground counters/dividers
     this.updateOcclusion(dt, lokiPos, manarPos);
   }
 
@@ -194,13 +194,13 @@ export class CameraManager {
     }
 
     for (const item of this.occludables) {
-      const targetOpacity = occludedMeshes.has(item.mesh) ? 0.25 : item.baseOpacity;
+      const targetOpacity = occludedMeshes.has(item.mesh) ? 0.28 : item.baseOpacity;
       item.material.opacity = damp(item.material.opacity, targetOpacity, 10, dt);
     }
   }
 
   reset(): void {
-    this.activeZone = APARTMENT_CAMERA_ZONES[0];
+    this.activeZone = this.zones[0];
     this.currentPos.copy(this.activeZone.cameraPosition);
     this.currentLook.copy(this.activeZone.lookAt);
     this.shakeTime = 0;

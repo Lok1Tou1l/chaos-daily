@@ -1,12 +1,30 @@
-import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { PlayerInput } from '../core/types';
+import {
+  COLLISION_GROUP_PLAYER,
+  COLLISION_GROUP_PROP,
+  COLLISION_GROUP_WORLD,
+  makeCollisionGroups,
+} from '../physics/PhysicsWorld';
 import { clamp, damp, lerpAngle } from '../utils/MathUtils';
 import type { Player } from './Player';
 
 const WALK_SPEED = 4.6;
 const SPRINT_SPEED = 6.4;
-const HEAVY_CARRY_SPEED = 2.9;
+const SINGLE_CARRY_SPEED = 4.35;
+const HEAVY_CARRY_SPEED = 3.0;
+
+// Collide with static world + dynamic floor props, but NOT carried props (0x0008)
+// and handle player-vs-player cleanly via post-move separation re-checked against static walls.
+const MOVE_FILTER_GROUPS = makeCollisionGroups(
+  COLLISION_GROUP_PLAYER,
+  COLLISION_GROUP_WORLD | COLLISION_GROUP_PROP,
+);
+
+const WORLD_ONLY_FILTER_GROUPS = makeCollisionGroups(
+  COLLISION_GROUP_PLAYER,
+  COLLISION_GROUP_WORLD,
+);
 
 export class PlayerController {
   private stepTimers = new Map<string, number>();
@@ -16,13 +34,25 @@ export class PlayerController {
     this.bus = bus;
   }
 
-  update(player: Player, input: PlayerInput, dt: number, bounds: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
+  update(
+    player: Player,
+    input: PlayerInput,
+    dt: number,
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  ): void {
     const carrying = player.getCarryProp();
-    const maxSpeed = carrying?.heavyCoop
+    const isHeavyActive = Boolean(carrying?.heavyCoop && carrying.coopHolders.size >= 2);
+    const isLightCarry = Boolean(carrying && !carrying.heavyCoop);
+
+    const maxSpeed = isHeavyActive
       ? HEAVY_CARRY_SPEED
       : input.sprint
-        ? SPRINT_SPEED
-        : WALK_SPEED;
+        ? isLightCarry
+          ? SPRINT_SPEED * 0.9
+          : SPRINT_SPEED
+        : isLightCarry
+          ? SINGLE_CARRY_SPEED
+          : WALK_SPEED;
 
     const targetVx = input.moveX * maxSpeed;
     const targetVz = input.moveY * maxSpeed;
@@ -38,22 +68,27 @@ export class PlayerController {
       player.facingYaw = lerpAngle(player.facingYaw, desiredYaw, 15, dt);
     }
 
-    // Desired movement vector for Rapier CharacterController (includes slight downward gravity to keep grounded)
+    // Flat floor movement vector; exclude carried props & player skin lock
     const desiredMovement = {
       x: player.velocity.x * dt,
-      y: -9.8 * dt,
+      y: 0,
       z: player.velocity.z * dt,
     };
 
-    player.controller.computeColliderMovement(player.collider, desiredMovement);
+    player.controller.computeColliderMovement(
+      player.collider,
+      desiredMovement,
+      undefined,
+      MOVE_FILTER_GROUPS,
+    );
     const corrected = player.controller.computedMovement();
     const cur = player.body.translation();
+    const centerY = player.getCapsuleCenterY();
 
     const nextX = clamp(cur.x + corrected.x, bounds.minX, bounds.maxX);
-    const nextY = Math.max(0.55, cur.y + corrected.y);
     const nextZ = clamp(cur.z + corrected.z, bounds.minZ, bounds.maxZ);
 
-    player.body.setNextKinematicTranslation({ x: nextX, y: nextY, z: nextZ });
+    player.setPendingTranslation(nextX, centerY, nextZ);
 
     // Subtle footstep audio cadence
     const speed = Math.hypot(player.velocity.x, player.velocity.z);
@@ -68,20 +103,57 @@ export class PlayerController {
     }
   }
 
-  // Separate overlapping players gently if they get wedged
-  separatePlayers(a: Player, b: Player): void {
-    const posA = a.body.translation();
-    const posB = b.body.translation();
+  // Separate overlapping players using their planned post-collision positions,
+  // then re-validate against static world walls so players never push each other into counters.
+  separatePlayers(
+    a: Player,
+    b: Player,
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  ): void {
+    const posA = a.getPosition();
+    const posB = b.getPosition();
     const dx = posB.x - posA.x;
     const dz = posB.z - posA.z;
     const dist = Math.hypot(dx, dz);
-    const minDist = 0.64;
-    if (dist > 0.001 && dist < minDist) {
-      const push = (minDist - dist) * 0.35;
+    const minDist = 0.7;
+
+    if (dist > 0.0001 && dist < minDist) {
+      const push = (minDist - dist) * 0.5;
       const nx = (dx / dist) * push;
       const nz = (dz / dist) * push;
-      a.body.setNextKinematicTranslation({ x: posA.x - nx, y: posA.y, z: posA.z - nz });
-      b.body.setNextKinematicTranslation({ x: posB.x + nx, y: posB.y, z: posB.z + nz });
+
+      const curA = a.body.translation();
+      const curB = b.body.translation();
+      const targetAx = posA.x - nx;
+      const targetAz = posA.z - nz;
+      const targetBx = posB.x + nx;
+      const targetBz = posB.z + nz;
+
+      a.controller.computeColliderMovement(
+        a.collider,
+        { x: targetAx - curA.x, y: 0, z: targetAz - curA.z },
+        undefined,
+        WORLD_ONLY_FILTER_GROUPS,
+      );
+      const fixA = a.controller.computedMovement();
+      a.setPendingTranslation(
+        clamp(curA.x + fixA.x, bounds.minX, bounds.maxX),
+        a.getCapsuleCenterY(),
+        clamp(curA.z + fixA.z, bounds.minZ, bounds.maxZ),
+      );
+
+      b.controller.computeColliderMovement(
+        b.collider,
+        { x: targetBx - curB.x, y: 0, z: targetBz - curB.z },
+        undefined,
+        WORLD_ONLY_FILTER_GROUPS,
+      );
+      const fixB = b.controller.computedMovement();
+      b.setPendingTranslation(
+        clamp(curB.x + fixB.x, bounds.minX, bounds.maxX),
+        b.getCapsuleCenterY(),
+        clamp(curB.z + fixB.z, bounds.minZ, bounds.maxZ),
+      );
     }
   }
 }

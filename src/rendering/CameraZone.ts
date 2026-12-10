@@ -17,29 +17,58 @@ export interface CameraZone {
 export const APARTMENT_CAMERA_ZONES: CameraZone[] = [
   {
     id: 'kitchen',
-    label: 'Kitchen',
-    // Fixed 3/4 isometric-inspired perspective (height ~10.8, distance ~11.8, ~40 deg downward)
-    cameraPosition: new THREE.Vector3(-2.1, 9.6, 10.6),
-    lookAt: new THREE.Vector3(-2.1, 0.65, 0.25),
+    label: 'Kitchen & Dining',
+    // 3/4 isometric cutaway matching the diorama reference composition
+    cameraPosition: new THREE.Vector3(-1.35, 9.7, 10.65),
+    lookAt: new THREE.Vector3(0.05, 0.72, -0.35),
     bounds: {
-      minX: -8.2,
-      maxX: 1.6,
-      minZ: -4.8,
-      maxZ: 4.8,
+      minX: -6.4,
+      maxX: 3.1,
+      minZ: -4.5,
+      maxZ: 4.3,
     },
-    blendSpeed: 4.2,
+    blendSpeed: 4.0,
   },
   {
-    id: 'dining',
-    label: 'Dining Nook',
-    cameraPosition: new THREE.Vector3(3.6, 9.6, 10.6),
-    lookAt: new THREE.Vector3(3.6, 0.65, 0.35),
+    id: 'hallway',
+    label: 'Cat Corner & Hallway',
+    cameraPosition: new THREE.Vector3(2.45, 9.5, 10.45),
+    lookAt: new THREE.Vector3(2.55, 0.72, -0.45),
     bounds: {
-      minX: 1.8,
-      maxX: 8.2,
-      minZ: -4.8,
-      maxZ: 4.8,
+      minX: 3.15,
+      maxX: 8.6,
+      minZ: -4.5,
+      maxZ: 4.3,
     },
-    blendSpeed: 4.2,
+    blendSpeed: 4.0,
+  },
+];
+
+export const MINISHOP_CAMERA_ZONES: CameraZone[] = [
+  {
+    id: 'aisles',
+    label: 'Aisles & Freezer',
+    cameraPosition: new THREE.Vector3(-1.35, 9.7, 10.65),
+    lookAt: new THREE.Vector3(0.05, 0.72, -0.35),
+    bounds: {
+      minX: -6.4,
+      maxX: 2.6,
+      minZ: -4.5,
+      maxZ: 4.3,
+    },
+    blendSpeed: 4.0,
+  },
+  {
+    id: 'checkout',
+    label: 'Checkout & Gacha Corner',
+    cameraPosition: new THREE.Vector3(2.25, 9.5, 10.45),
+    lookAt: new THREE.Vector3(2.35, 0.72, -0.4),
+    bounds: {
+      minX: 2.65,
+      maxX: 8.4,
+      minZ: -4.5,
+      maxZ: 4.3,
+    },
+    blendSpeed: 4.0,
   },
 ];

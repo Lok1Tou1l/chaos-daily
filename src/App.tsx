@@ -76,26 +76,30 @@ export default function App() {
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#161822]">
+    <div className="relative h-screen w-screen overflow-hidden bg-[#171326]">
       {/* Isolated WebGL Canvas Container */}
       <div ref={canvasMountRef} className="absolute inset-0 h-full w-full" />
 
       {loading && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#161822] text-white">
-          <div className="font-display text-2xl font-bold text-amber-300">
-            Setting the Kitchen Table...
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#171326] p-6 text-white">
+          <div className="game-panel rounded-3xl bg-[#241e3d] px-8 py-6 text-center">
+            <div className="font-display text-2xl font-bold text-[#fbbf24]">
+              Setting Up Loki &amp; Manar...
+            </div>
+            <p className="mt-1.5 text-xs font-bold text-[#f9a8d4]">
+              Warming up the kitchen stove and mini-shop register
+            </p>
           </div>
-          <p className="mt-2 text-xs text-slate-400">
-            Initializing 3D physics and character rigs
-          </p>
         </div>
       )}
 
       {loadError && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#161822] p-6 text-center text-white">
-          <div className="rounded-2xl border border-rose-400/40 bg-rose-950/50 p-6 max-w-md">
-            <h2 className="font-display text-xl font-bold text-rose-300">Browser Support Notice</h2>
-            <p className="mt-2 text-sm text-slate-200">{loadError}</p>
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#171326] p-6 text-center text-white">
+          <div className="game-panel max-w-md rounded-3xl bg-[#241e3d] p-6">
+            <h2 className="font-display text-xl font-bold text-[#f472b6]">
+              Browser Support Notice
+            </h2>
+            <p className="mt-2 text-sm font-semibold text-slate-200">{loadError}</p>
           </div>
         </div>
       )}
@@ -104,9 +108,11 @@ export default function App() {
         <>
           {hud.phase === 'title' && (
             <TitleScreen
+              episodeId={hud.episodeId}
               bestTimeSeconds={hud.stats.bestTimeSeconds}
               muted={muted}
               connectedGamepads={hud.connectedGamepads}
+              onSelectEpisode={(id) => gameRef.current?.selectEpisode(id)}
               onQuickStart={() => gameRef.current?.startEpisode()}
               onOpenJoin={() => gameRef.current?.setPhase('join')}
               onToggleMute={handleToggleMute}
@@ -135,6 +141,7 @@ export default function App() {
 
           {hud.phase === 'paused' && (
             <PauseMenu
+              episodeId={hud.episodeId}
               disconnectedWarning={hud.disconnectedWarning}
               onResume={() => gameRef.current?.setPhase('playing')}
               onRestart={() => gameRef.current?.restartEpisode()}
@@ -148,8 +155,14 @@ export default function App() {
 
           {hud.phase === 'victory' && (
             <VictoryModal
+              episodeId={hud.episodeId}
               stats={hud.stats}
               onReplay={() => gameRef.current?.restartEpisode()}
+              onSwitchEpisode={() => {
+                const next = hud.episodeId === 'breakfast' ? 'minishop' : 'breakfast';
+                gameRef.current?.selectEpisode(next);
+                gameRef.current?.startEpisode();
+              }}
               onQuitToTitle={() => {
                 gameRef.current?.restartEpisode();
                 gameRef.current?.setPhase('title');
